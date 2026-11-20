@@ -47,7 +47,7 @@ class RealtimeVoiceConverter:
         self.use_f0 = None  # Whether the model uses F0
         # Change this when you need to test FP16, and it may not be faster.
         self.dtype = torch.float32  # torch.float16 if config.is_half else torch.float32
-        self.decoder_fp16 = False
+        self.decoder_fp16 = str(self.config.device).startswith("cuda")
         self.onnx_decoder = False
         # load weights and setup model network.
         self.load_model(weight_root)
@@ -196,13 +196,13 @@ class Realtime_Pipeline:
         self._p_len_tensor = torch.zeros(1, device=self.device, dtype=torch.int64)
         self._graph_cache = None
         self._graph_failed = False
+        if str(self.device).startswith("cuda"):
+            torch.backends.cudnn.benchmark = True
         gpu_name = (vc.config.gpu_name or "").upper()
         # Local opt-in experiment: preserve FP32 retrieval/synthesis features
         # while autocasting the large HuBERT network on NVIDIA CUDA.
         self.embedder_fp16 = (
-            os.environ.get("APPLIO_EXPERIMENTAL_HUBERT_FP16") == "1"
-            and str(self.device).startswith("cuda")
-            and "NVIDIA" in gpu_name
+            str(self.device).startswith("cuda")
             and getattr(torch.version, "hip", None) is None
         )
         if self.embedder_fp16:
@@ -213,13 +213,10 @@ class Realtime_Pipeline:
                 or getattr(vc.net_g.dec, "cuda_device", None) is not None
             )
             and str(self.device).startswith("cuda")
-            and "NVIDIA" in gpu_name
+            and ("NVIDIA" in gpu_name or "TESLA" in gpu_name)
             and not getattr(torch.version, "hip", None)
             and "ZLUDA" not in gpu_name
             and os.environ.get("APPLIO_DISABLE_CUDA_GRAPHS") != "1"
-            # Opt in only for services whose supervisor can recover by
-            # replacing the process after an invalid CUDA capture.
-            and os.environ.get("APPLIO_ENABLE_CUDA_GRAPHS") == "1"
         )
 
     def autotune_f0(self, f0, f0_autotune_strength):
