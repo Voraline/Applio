@@ -130,6 +130,12 @@ run_prerequisites_script(
     exe=True,
 )
 
+# Keep the GPU warm so the first realtime chunk has no cold-start stall.
+# The thread is a daemon so it dies automatically when the process exits.
+from rvc.lib.gpu_keepalive import start as _start_gpu_keepalive
+
+_start_gpu_keepalive()
+
 # Initialize i18n
 from assets.i18n.i18n import I18nAuto
 
@@ -274,6 +280,11 @@ def launch_gradio(server_name: str, server_port: int) -> None:
 
 
 if __name__ == "__main__":
+    import atexit
+    from rvc.lib.gpu_keepalive import stop as _stop_gpu_keepalive
+
+    atexit.register(_stop_gpu_keepalive)
+
     port = _args.port
     server = _args.server_name
 
